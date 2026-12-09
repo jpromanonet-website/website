@@ -293,7 +293,7 @@ require APP_ROOT . '/includes/header.php';
             <div class="section-heading-row">
                 <div>
                     <h2 class="section-heading">On GitHub</h2>
-                    <p class="section-lead">Every commit since I opened the account, public and private — plus the current streak.</p>
+                    <p class="section-lead">Every commit since I opened the account, public and private &amp; plus the current streak.</p>
                 </div>
                 <a class="btn btn--soft" href="<?= e(github_profile_url()) ?>" target="_blank" rel="noopener noreferrer">View profile</a>
             </div>
