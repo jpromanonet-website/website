@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /**
- * GitHub commit total — live from the GitHub API (public + private).
+ * GitHub commit total + current day streak — live from the GitHub API.
  * Token comes from the site .env or RepoScope. Not the CMS.
  *
- * @return array{count:int,fetchedAt:int}
+ * @return array{count:int,streak:int,fetchedAt:int}
  */
 function github_commit_stats(int $cacheTtl = 3600): array
 {
@@ -17,44 +17,39 @@ function github_commit_stats(int $cacheTtl = 3600): array
     $cached = github_read_cached_stats($cacheCandidates);
     $age = github_cache_age($cacheCandidates);
     if ($cached !== null) {
-        if ($age === null || $age >= $cacheTtl) {
+        $needsStreak = !isset($cached['streak']);
+        if ($age === null || $age >= $cacheTtl || $needsStreak) {
             $deferred = defer_after_response(
                 static function () use ($cacheCandidates): void {
-                    $count = github_fetch_commit_total();
-                    if ($count > 0) {
-                        github_write_cache($cacheCandidates, [
-                            'count' => $count,
-                            'fetchedAt' => time(),
-                        ]);
+                    $fresh = github_fetch_commit_stats();
+                    if ((int) ($fresh['count'] ?? 0) > 0) {
+                        github_write_cache($cacheCandidates, $fresh);
                     }
                 },
                 'github-commits'
             );
-            if (!$deferred && $age !== null && $age >= 21600) {
-                $count = github_fetch_commit_total();
-                if ($count > 0) {
-                    $cached = [
-                        'count' => $count,
-                        'fetchedAt' => time(),
-                    ];
+            if ((!$deferred && $age !== null && $age >= 21600) || (!$deferred && $needsStreak)) {
+                $fresh = github_fetch_commit_stats();
+                if ((int) ($fresh['count'] ?? 0) > 0) {
+                    $cached = $fresh;
                     github_write_cache($cacheCandidates, $cached);
                 }
             }
         }
-        return $cached;
-    }
-
-    $count = github_fetch_commit_total();
-    if ($count > 0) {
-        $payload = [
-            'count' => $count,
-            'fetchedAt' => time(),
+        return [
+            'count' => (int) ($cached['count'] ?? 0),
+            'streak' => (int) ($cached['streak'] ?? 0),
+            'fetchedAt' => (int) ($cached['fetchedAt'] ?? 0),
         ];
-        github_write_cache($cacheCandidates, $payload);
-        return $payload;
     }
 
-    return ['count' => 0, 'fetchedAt' => 0];
+    $fresh = github_fetch_commit_stats();
+    if ((int) ($fresh['count'] ?? 0) > 0) {
+        github_write_cache($cacheCandidates, $fresh);
+        return $fresh;
+    }
+
+    return ['count' => 0, 'streak' => 0, 'fetchedAt' => 0];
 }
 
 function github_commit_count(): int
@@ -62,35 +57,111 @@ function github_commit_count(): int
     return github_commit_stats()['count'];
 }
 
+function github_commit_streak(): int
+{
+    return github_commit_stats()['streak'];
+}
+
 function github_profile_url(): string
 {
     return 'https://github.com/jpromanonet';
 }
 
-function github_fetch_commit_total(): int
+/**
+ * @return array{count:int,streak:int,fetchedAt:int}
+ */
+function github_fetch_commit_stats(): array
 {
     $token = github_token();
     if ($token === '') {
-        return 0;
+        return ['count' => 0, 'streak' => 0, 'fetchedAt' => 0];
     }
 
     $total = 0;
+    /** @var array<string,int> $dayCounts */
+    $dayCounts = [];
     $startYear = 2018;
     $endYear = (int) gmdate('Y');
 
     for ($year = $startYear; $year <= $endYear; $year++) {
         $res = github_graphql($token, [
-            'query' => 'query($login:String!,$from:DateTime!,$to:DateTime!){ user(login:$login){ contributionsCollection(from:$from, to:$to){ totalCommitContributions } } }',
+            'query' => 'query($login:String!,$from:DateTime!,$to:DateTime!){ user(login:$login){ contributionsCollection(from:$from, to:$to){ totalCommitContributions contributionCalendar{ weeks{ contributionDays{ date contributionCount } } } } } }',
             'variables' => [
                 'login' => 'jpromanonet',
                 'from' => sprintf('%d-01-01T00:00:00Z', $year),
                 'to' => sprintf('%d-12-31T23:59:59Z', $year),
             ],
         ]);
-        $total += (int) ($res['data']['user']['contributionsCollection']['totalCommitContributions'] ?? 0);
+        $collection = $res['data']['user']['contributionsCollection'] ?? null;
+        if (!is_array($collection)) {
+            continue;
+        }
+        $total += (int) ($collection['totalCommitContributions'] ?? 0);
+        $weeks = $collection['contributionCalendar']['weeks'] ?? [];
+        if (!is_array($weeks)) {
+            continue;
+        }
+        foreach ($weeks as $week) {
+            if (!is_array($week)) {
+                continue;
+            }
+            foreach (($week['contributionDays'] ?? []) as $day) {
+                if (!is_array($day)) {
+                    continue;
+                }
+                $date = trim((string) ($day['date'] ?? ''));
+                if ($date === '') {
+                    continue;
+                }
+                $dayCounts[$date] = (int) ($day['contributionCount'] ?? 0);
+            }
+        }
     }
 
-    return $total;
+    return [
+        'count' => $total,
+        'streak' => github_compute_day_streak($dayCounts),
+        'fetchedAt' => time(),
+    ];
+}
+
+/**
+ * Current consecutive contribution-day streak ending today.
+ * If today is still empty, yesterday can keep the streak alive.
+ *
+ * @param array<string,int> $dayCounts
+ */
+function github_compute_day_streak(array $dayCounts): int
+{
+    if ($dayCounts === []) {
+        return 0;
+    }
+
+    try {
+        $tz = new DateTimeZone('America/Argentina/Buenos_Aires');
+    } catch (Throwable $e) {
+        $tz = new DateTimeZone('UTC');
+    }
+
+    $cursor = new DateTimeImmutable('today', $tz);
+    $todayKey = $cursor->format('Y-m-d');
+    if (($dayCounts[$todayKey] ?? 0) <= 0) {
+        $cursor = $cursor->modify('-1 day');
+    }
+
+    $streak = 0;
+    // Safety cap: never walk forever if calendar data is sparse.
+    for ($i = 0; $i < 4000; $i++) {
+        $key = $cursor->format('Y-m-d');
+        if (($dayCounts[$key] ?? 0) > 0) {
+            $streak++;
+            $cursor = $cursor->modify('-1 day');
+            continue;
+        }
+        break;
+    }
+
+    return $streak;
 }
 
 function github_token(): string
@@ -226,7 +297,7 @@ function github_http(string $url, array $headers, ?array $payload = null): ?stri
 
 /**
  * @param list<string> $cacheCandidates
- * @return array{count:int,fetchedAt:int}|null
+ * @return array{count:int,streak?:int,fetchedAt:int}|null
  */
 function github_read_cached_stats(array $cacheCandidates): ?array
 {
@@ -236,10 +307,14 @@ function github_read_cached_stats(array $cacheCandidates): ?array
         }
         $cached = json_decode((string) file_get_contents($cacheFile), true);
         if (is_array($cached) && isset($cached['count']) && (int) $cached['count'] > 0) {
-            return [
+            $out = [
                 'count' => (int) $cached['count'],
                 'fetchedAt' => (int) ($cached['fetchedAt'] ?? filemtime($cacheFile)),
             ];
+            if (isset($cached['streak'])) {
+                $out['streak'] = (int) $cached['streak'];
+            }
+            return $out;
         }
     }
     return null;

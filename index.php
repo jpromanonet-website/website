@@ -12,7 +12,9 @@ $featuredProjects = array_slice(load_catalog('projects'), 0, 9);
 $mediumPosts = fetch_medium_posts();
 $latestMedium = $mediumPosts[0] ?? null;
 $writingArticles = writing_catalog_with_medium();
-$githubCommits = github_commit_count();
+$githubStats = github_commit_stats();
+$githubCommits = (int) ($githubStats['count'] ?? 0);
+$githubStreak = (int) ($githubStats['streak'] ?? 0);
 
 $proStats = [
     [
@@ -291,26 +293,44 @@ require APP_ROOT . '/includes/header.php';
             <div class="section-heading-row">
                 <div>
                     <h2 class="section-heading">On GitHub</h2>
-                    <p class="section-lead">Every commit since I opened the account, public and private.</p>
+                    <p class="section-lead">Every commit since I opened the account, public and private — plus the current streak.</p>
                 </div>
                 <a class="btn btn--soft" href="<?= e(github_profile_url()) ?>" target="_blank" rel="noopener noreferrer">View profile</a>
             </div>
 
-            <a
-                class="medium-latest github-latest"
-                href="<?= e(github_profile_url()) ?>"
-                target="_blank"
-                rel="noopener noreferrer"
-            >
-                <div class="medium-latest__logo" aria-hidden="true">
-                    <img src="<?= e(media_url('github', 'github.svg')) ?>" alt="" />
-                </div>
-                <div class="medium-latest__body">
-                    <span class="medium-latest__meta">GitHub</span>
-                    <h3 class="github-latest__count"><?= e(number_format($githubCommits)) ?></h3>
-                    <span class="medium-latest__cta">Commits and counting &rarr;</span>
-                </div>
-            </a>
+            <div class="github-latest-grid">
+                <a
+                    class="medium-latest github-latest"
+                    href="<?= e(github_profile_url()) ?>"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    <div class="medium-latest__logo" aria-hidden="true">
+                        <img src="<?= e(media_url('github', 'github.svg')) ?>" alt="" />
+                    </div>
+                    <div class="medium-latest__body">
+                        <span class="medium-latest__meta">Total commits</span>
+                        <h3 class="github-latest__count"><?= e(number_format($githubCommits)) ?></h3>
+                        <span class="medium-latest__cta">Commits and counting &rarr;</span>
+                    </div>
+                </a>
+
+                <a
+                    class="medium-latest github-latest github-latest--streak"
+                    href="<?= e(github_profile_url()) ?>"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    <div class="medium-latest__logo" aria-hidden="true">
+                        <img src="<?= e(media_url('github', 'github.svg')) ?>" alt="" />
+                    </div>
+                    <div class="medium-latest__body">
+                        <span class="medium-latest__meta">Commit streak</span>
+                        <h3 class="github-latest__count"><?= e(number_format($githubStreak)) ?></h3>
+                        <span class="medium-latest__cta"><?= $githubStreak === 1 ? 'Day in a row' : 'Days in a row' ?> &rarr;</span>
+                    </div>
+                </a>
+            </div>
         </section>
         <?php endif; ?>
 
