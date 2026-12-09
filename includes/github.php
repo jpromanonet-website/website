@@ -10,8 +10,8 @@ declare(strict_types=1);
 function github_commit_stats(int $cacheTtl = 3600): array
 {
     $cacheCandidates = [
-        rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . '/jpromanonet-github-commits.json',
-        APP_ROOT . '/cache/github-commits.json',
+        rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . '/jpromanonet-github-commits-v2.json',
+        APP_ROOT . '/cache/github-commits-v2.json',
     ];
 
     $cached = github_read_cached_stats($cacheCandidates);
