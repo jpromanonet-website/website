@@ -1713,25 +1713,26 @@ body.nav-open .nav-item--dropdown .nav-menu {
 .github-latest-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
 @media (min-width: 720px) {
   .github-latest-grid {
     grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
   }
 }
 
-.github-latest {
+.github-latest:not(.github-latest--streak) {
   border-color: color-mix(in srgb, #2f855a 26%, var(--border));
   background: color-mix(in srgb, #2f855a 10%, var(--bg-elevated));
 }
 
-.github-latest:hover {
+.github-latest:not(.github-latest--streak):hover {
   border-color: color-mix(in srgb, #2f855a 40%, var(--border-strong));
 }
 
-.github-latest .medium-latest__meta {
+.github-latest:not(.github-latest--streak) .medium-latest__meta {
   color: color-mix(in srgb, #2f855a 72%, var(--text));
 }
 
@@ -1742,6 +1743,9 @@ body.nav-open .nav-item--dropdown .nav-menu {
   font-weight: 750;
   line-height: 1;
   letter-spacing: -0.03em;
+}
+
+.github-latest:not(.github-latest--streak) .github-latest__count {
   color: color-mix(in srgb, #2f855a 55%, var(--text));
 }
 
@@ -1759,17 +1763,17 @@ body.nav-open .nav-item--dropdown .nav-menu {
   color: color-mix(in srgb, #c05621 58%, var(--text));
 }
 
-[data-theme="dark"] .github-latest {
+[data-theme="dark"] .github-latest:not(.github-latest--streak) {
   border-color: color-mix(in srgb, #68d391 22%, var(--border));
   background: color-mix(in srgb, #68d391 9%, var(--bg-elevated));
 }
 
-[data-theme="dark"] .github-latest:hover {
+[data-theme="dark"] .github-latest:not(.github-latest--streak):hover {
   border-color: color-mix(in srgb, #68d391 38%, var(--border-strong));
 }
 
-[data-theme="dark"] .github-latest .medium-latest__meta,
-[data-theme="dark"] .github-latest__count {
+[data-theme="dark"] .github-latest:not(.github-latest--streak) .medium-latest__meta,
+[data-theme="dark"] .github-latest:not(.github-latest--streak) .github-latest__count {
   color: color-mix(in srgb, #68d391 62%, var(--text));
 }
 
